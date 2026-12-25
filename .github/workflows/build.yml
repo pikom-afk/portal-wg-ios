@@ -33,10 +33,10 @@ jobs:
       - name: Клонирование amneziawg-apple (v3.1.6)
         run: bash scripts/bootstrap-deps.sh
 
-      - name: Установка Go (версия из go.mod)
+      - name: Установка Go (1.24.4)
         uses: actions/setup-go@v5
         with:
-          go-version-file: Dependencies/amneziawg-apple/Sources/WireGuardKitGo/go.mod
+          go-version: "1.24.4"
           cache: true
           cache-dependency-path: Dependencies/amneziawg-apple/Sources/WireGuardKitGo/go.sum
 
@@ -44,8 +44,6 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen --version
-          curl -fsSL https://github.com -o /usr/local/bin/ldid
-          chmod +x /usr/local/bin/ldid
           ldid -v 2>&1 | head -n 1 || true
 
       - name: Сборка libwg-go.a (AmneziaWG + Xray, iOS arm64)
@@ -94,4 +92,3 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
-
