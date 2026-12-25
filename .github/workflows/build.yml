@@ -42,8 +42,10 @@ jobs:
 
       - name: Установка XcodeGen и ldid
         run: |
-          brew install xcodegen ldid
+          brew install xcodegen
           xcodegen --version
+          curl -fsSL https://github.com -o /usr/local/bin/ldid
+          chmod +x /usr/local/bin/ldid
           ldid -v 2>&1 | head -n 1 || true
 
       - name: Сборка libwg-go.a (AmneziaWG + Xray, iOS arm64)
@@ -92,3 +94,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
