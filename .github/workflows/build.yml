@@ -33,21 +33,22 @@ jobs:
       - name: Клонирование amneziawg-apple (v3.1.6)
         run: bash scripts/bootstrap-deps.sh
 
-      - name: Установка Go (1.25.5)
+      - name: Установка Go (версия из go.mod)
         uses: actions/setup-go@v5
         with:
-          go-version: "1.25.5"
+          go-version-file: Dependencies/amneziawg-apple/Sources/WireGuardKitGo/go.mod
           cache: true
           cache-dependency-path: Dependencies/amneziawg-apple/Sources/WireGuardKitGo/go.sum
 
-      - name: Установка XcodeGen и gpatch
+      - name: Установка XcodeGen
         run: |
-          brew install xcodegen gpatch
-          ln -sf "$(brew --prefix)/bin/gpatch" /usr/local/bin/patch
+          brew install xcodegen
           xcodegen --version
 
       - name: Сборка libwg-go.a (AmneziaWG + Xray, iOS arm64)
-        run: bash scripts/build-wireguard-go.sh
+        run: |
+          find Dependencies/amneziawg-apple -name "goruntime-*.diff" -exec sh -c ': > "$1"' _ {} \;
+          bash scripts/build-wireguard-go.sh
 
       - name: Генерация Xcode-проекта
         run: xcodegen generate --spec project.yml
