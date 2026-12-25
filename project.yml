@@ -1,0 +1,138 @@
+name: PortalWG
+
+options:
+  bundleIdPrefix: com.custom
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  generateEmptyDirectories: false
+  developmentLanguage: ru
+  knownRegions:
+    - ru
+    - Base
+
+configs:
+  Debug: debug
+  Release: release
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: NO
+    ENABLE_BITCODE: NO
+    CLANG_ENABLE_MODULES: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  # ---------------------------------------------------------------- #
+  #  Сетевой туннель (AmneziaWG + Xray из amneziawg-apple v3.1.6)     #
+  # ---------------------------------------------------------------- #
+  PortalWGNetworkExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/PortalWGNetworkExtension
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+          - "*-Bridging-Header.h"
+      - path: Sources/Shared
+        excludes:
+          - "Info.plist"
+      - path: Dependencies/amneziawg-apple/Sources/WireGuardKit
+        excludes:
+          - "Info.plist"
+          - "*.md"
+      # Штатный парсер wg-quick / AmneziaWG из amneziawg-apple: расширение использует его
+      # для загрузки active.conf / WgQuickConfig в модель WireGuardKit.
+      - path: Dependencies/amneziawg-apple/Sources/Shared/Model/TunnelConfiguration+WgQuickConfig.swift
+      - path: Dependencies/amneziawg-apple/Sources/Shared/Model/String+ArrayConversion.swift
+      - path: Dependencies/amneziawg-apple/Sources/WireGuardKitC/key.c
+      - path: Dependencies/amneziawg-apple/Sources/WireGuardKitC/x25519.c
+    settings:
+      base:
+        PRODUCT_NAME: PortalWGNetworkExtension
+        PRODUCT_MODULE_NAME: PortalWGNetworkExtension
+        PRODUCT_BUNDLE_IDENTIFIER: com.custom.portalwg.network-extension
+        INFOPLIST_FILE: Sources/PortalWGNetworkExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/PortalWGNetworkExtension/PortalWGNetworkExtension.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/PortalWGNetworkExtension/PortalWGNetworkExtension-Bridging-Header.h
+        # Каталог Sources содержит подкаталоги WireGuardKitC/ и WireGuardKitGo/ с module.modulemap,
+        # а также заголовки wireguard.h / WireGuardKitC.h.
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/Dependencies/amneziawg-apple/Sources"
+        SWIFT_INCLUDE_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/Dependencies/amneziawg-apple/Sources"
+        # libwg-go.a собирается scripts/build-wireguard-go.sh в out/.
+        LIBRARY_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/Dependencies/amneziawg-apple/Sources/WireGuardKitGo/out"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lwg-go"
+          - "-lresolv"
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+          - "@executable_path/../../Frameworks"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: NO
+        ONLY_ACTIVE_ARCH: NO
+
+  # ---------------------------------------------------------------- #
+  #  Приложение Portal WG                                             #
+  # ---------------------------------------------------------------- #
+  PortalWG:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/PortalWG
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Sources/Shared
+        excludes:
+          - "Info.plist"
+    dependencies:
+      - target: PortalWGNetworkExtension
+        embed: true
+        codeSign: false
+    settings:
+      base:
+        PRODUCT_NAME: PortalWG
+        PRODUCT_BUNDLE_IDENTIFIER: com.custom.portalwg
+        INFOPLIST_FILE: Sources/PortalWG/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/PortalWG/PortalWG.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+        SKIP_INSTALL: NO
+
+schemes:
+  PortalWG:
+    build:
+      targets:
+        PortalWG: all
+        PortalWGNetworkExtension: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
