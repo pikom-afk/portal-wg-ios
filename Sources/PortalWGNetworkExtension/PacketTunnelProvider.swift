@@ -115,15 +115,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return "режим=\(mode); адреса=[\(addresses)]; DNS=[\(dns)]; MTU=\(mtu); пиры: \(peers)"
     }
 
-    private func nsError(for adapterError: WireGuardAdapterError) -> NSError {
+        private func nsError(for adapterError: WireGuardAdapterError) -> NSError {
         switch adapterError {
         case .cannotLocateTunnelFileDescriptor:
             PortalLog.error("Tunnel", "Не удалось определить файловый дескриптор туннеля (utun).")
             return PacketTunnelError.couldNotDetermineFileDescriptor.nsError
-        case .dnsResolutionFailure(let dnsErrors):
-            let hosts = dnsErrors.map { $0.address }.joined(separator: ", ")
-            PortalLog.error("Tunnel", "Не удалось разрешить адрес сервера: \(hosts).")
-            return PacketTunnelError.dnsResolutionFailure(hosts).nsError
         case .setNetworkSettings(let underlying):
             PortalLog.error("Tunnel", "Ошибка setTunnelNetworkSettings: \(underlying.localizedDescription)")
             return PacketTunnelError.couldNotSetNetworkSettings(underlying.localizedDescription).nsError
@@ -133,8 +129,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         case .invalidState:
             PortalLog.error("Tunnel", "Адаптер находится в недопустимом состоянии.")
             return PacketTunnelError.invalidState.nsError
+        default:
+            PortalLog.error("Tunnel", "Ошибка DNS или адаптера: \(adapterError.localizedDescription)")
+            return PacketTunnelError.dnsResolutionFailure(adapterError.localizedDescription).nsError
         }
     }
+
 
     // MARK: - Жизненный цикл туннеля
 
