@@ -1,1 +1,94 @@
-.github/workflows/build.yml
+name: Build IPA
+
+'on':
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  ARCHIVE_PATH: build/PortalWG.xcarchive
+  ARTIFACTS_DIR: build/artifacts
+
+jobs:
+  build-ipa:
+    name: Неподписанный IPA (Portal WG)
+    runs-on: macos-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Клонирование amneziawg-apple (v3.1.6)
+        run: bash scripts/bootstrap-deps.sh
+
+      - name: Установка Go (версия из go.mod)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: Dependencies/amneziawg-apple/Sources/WireGuardKitGo/go.mod
+          cache: true
+          cache-dependency-path: Dependencies/amneziawg-apple/Sources/WireGuardKitGo/go.sum
+
+      - name: Установка XcodeGen и ldid
+        run: |
+          brew install xcodegen ldid
+          xcodegen --version
+          ldid -v 2>&1 | head -n 1 || true
+
+      - name: Сборка libwg-go.a (AmneziaWG + Xray, iOS arm64)
+        run: bash scripts/build-wireguard-go.sh
+
+      - name: Генерация Xcode-проекта
+        run: xcodegen generate --spec project.yml
+
+      - name: Сборка архива (без подписи)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project PortalWG.xcodeproj \
+            -scheme PortalWG \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$ARCHIVE_PATH" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            2>&1 | tee build/xcodebuild-archive.log
+
+      - name: Упаковка IPA (unsigned + fakesign для TrollStore)
+        run: bash scripts/package-ipa.sh "$ARCHIVE_PATH" "$ARTIFACTS_DIR"
+
+      - name: Загрузка логов сборки при ошибке
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ github.run_number }}
+          path: build/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Загрузка IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PortalWG-iOS-${{ github.run_number }}
+          path: |
+            build/artifacts/PortalWG-iOS.ipa
+            build/artifacts/PortalWG-iOS-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
