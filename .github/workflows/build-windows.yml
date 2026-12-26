@@ -1,0 +1,154 @@
+name: Build Windows App
+
+'on':
+  push:
+    branches:
+      - main
+    paths:
+      - 'windows/**'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: windows
+
+jobs:
+  build-windows:
+    name: PortalWG-Windows-x64 (onefile .exe + portable ZIP)
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    env:
+      PYTHONIOENCODING: utf-8
+      QT_QPA_PLATFORM: offscreen
+      ENGINE_TAG: v3.1.20261221
+      WINTUN_VERSION: 0.14.1
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Установка Go 1.25
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+
+      - name: Сборка ядра amneziawg-go (Windows amd64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $src = Join-Path $env:RUNNER_TEMP "amneziawg-go-src"
+          if (Test-Path $src) { Remove-Item -Recurse -Force $src }
+          git clone --depth 1 --branch $env:ENGINE_TAG https://github.com/amnezia-vpn/amneziawg-go.git $src
+          if ($LASTEXITCODE -ne 0) { throw "Не удалось клонировать amneziawg-go ($env:ENGINE_TAG)" }
+          go version
+          Push-Location $src
+          try {
+            $env:CGO_ENABLED = "0"
+            $env:GOOS = "windows"
+            $env:GOARCH = "amd64"
+            $out = Join-Path $env:GITHUB_WORKSPACE "windows\bin\amneziawg-go.exe"
+            New-Item -ItemType Directory -Force -Path (Split-Path $out) | Out-Null
+            go build -trimpath -ldflags="-s -w" -o $out .
+            if ($LASTEXITCODE -ne 0) { throw "Сборка amneziawg-go завершилась с ошибкой" }
+          } finally {
+            Pop-Location
+          }
+          Get-Item (Join-Path $env:GITHUB_WORKSPACE "windows\bin\amneziawg-go.exe") | Format-List Name, Length
+
+      - name: Загрузка Wintun 0.14.1 (wintun.dll, amd64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Join-Path $env:RUNNER_TEMP "wintun-$env:WINTUN_VERSION.zip"
+          $dest = Join-Path $env:RUNNER_TEMP "wintun-$env:WINTUN_VERSION"
+          if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+          Invoke-WebRequest -Uri "https://www.wintun.net/builds/wintun-$env:WINTUN_VERSION.zip" -OutFile $zip -UseBasicParsing
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          $dll = Join-Path $dest "wintun\bin\amd64\wintun.dll"
+          if (-not (Test-Path $dll)) { throw "wintun.dll не найден в архиве Wintun" }
+          New-Item -ItemType Directory -Force -Path "bin" | Out-Null
+          Copy-Item $dll "bin\wintun.dll" -Force
+          Get-Item "bin\wintun.dll" | Format-List Name, Length
+
+      - name: Установка Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: windows/requirements.txt
+
+      - name: Установка зависимостей
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Тесты (unittest, offscreen)
+        run: python -m unittest discover -s tests -v
+
+      - name: Offscreen self-test из исходников
+        run: python main.py --self-test
+
+      - name: Сборка PortalWG-Windows-x64.exe (PyInstaller onefile)
+        run: python -m PyInstaller --noconfirm --clean PortalWG.spec
+
+      - name: Проверка встроенных файлов в .exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = "dist\PortalWG-Windows-x64.exe"
+          if (-not (Test-Path $exe)) { throw "Не найден $exe" }
+          $item = Get-Item $exe
+          Write-Host ("Размер {0}: {1:N1} МБ" -f $item.Name, ($item.Length / 1MB))
+          if ($item.Length -lt 20MB) { throw "Подозрительно маленький .exe: $($item.Length) байт" }
+          $listing = (python -m PyInstaller.utils.cliutils.archive_viewer -l $exe | Out-String)
+          foreach ($needle in @("amneziawg-go.exe", "wintun.dll", "portalwg.ico", "portalwg.png")) {
+            if ($listing -notmatch [regex]::Escape($needle)) { throw "В сборку не попал $needle" }
+          }
+          Write-Host "Встроенные файлы подтверждены: amneziawg-go.exe, wintun.dll, portalwg.ico, portalwg.png"
+
+      - name: Smoke-тест .exe (--self-test, требует прав администратора)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          try {
+            $exe = (Resolve-Path "dist\PortalWG-Windows-x64.exe").Path
+            $proc = Start-Process -FilePath $exe -ArgumentList "--self-test" -PassThru -ErrorAction Stop
+            if (-not $proc.WaitForExit(60000)) { $proc.Kill(); Write-Host "::warning::Smoke-тест не завершился за 60 с"; exit 0 }
+            Write-Host "ExitCode: $($proc.ExitCode)"
+            if ($proc.ExitCode -ne 0) {
+              Write-Host "::warning::Smoke-тест .exe завершился с кодом $($proc.ExitCode) (UAC/среда runner)"
+            }
+          } catch {
+            Write-Host "::warning::Smoke-тест .exe не запущен: $($_.Exception.Message)"
+          }
+
+      - name: Упаковка портативного ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = "dist\PortalWG-Windows-x64-portable.zip"
+          if (Test-Path $zip) { Remove-Item -Force $zip }
+          $readme = Join-Path $env:GITHUB_WORKSPACE "windows\README.md"
+          Compress-Archive -Path "dist\PortalWG-Windows-x64.exe", $readme -DestinationPath $zip -Force
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Загрузка артефактов
+        uses: actions/upload-artifact@v4
+        with:
+          name: PortalWG-Windows-x64
+          path: |
+            windows/dist/PortalWG-Windows-x64.exe
+            windows/dist/PortalWG-Windows-x64-portable.zip
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

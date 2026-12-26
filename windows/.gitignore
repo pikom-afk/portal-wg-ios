@@ -1,0 +1,13 @@
+# Бинарники движка (amneziawg-go.exe, wintun.dll) собираются/скачиваются в CI
+# и не коммитятся в репозиторий.
+bin/
+
+# Результаты сборки PyInstaller.
+build/
+dist/
+
+# Python.
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/

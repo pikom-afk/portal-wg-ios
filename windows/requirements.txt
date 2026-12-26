@@ -1,0 +1,11 @@
+# Runtime-зависимости Portal WG для Windows (Python 3.12+).
+# PySide6-Essentials содержит только QtCore/QtGui/QtWidgets — без QML/WebEngine.
+PySide6-Essentials>=6.8,<6.13
+qrcode>=7.4
+pillow>=10
+opencv-python-headless>=4.10
+numpy>=1.26
+cryptography>=42
+
+# Сборка .exe (используется в CI и локально).
+pyinstaller>=6.11,<7
