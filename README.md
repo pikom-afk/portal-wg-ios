@@ -144,9 +144,11 @@ build/                            Не хранится в git; архив, ло
 ## Требования
 
 - **Для сборки в GitHub Actions**: только аккаунт GitHub. Раннер `macos-latest`
-  уже содержит Xcode; workflow сам ставит XcodeGen и ldid (Homebrew) и Go
-  версии из `go.mod` upstream (сейчас Go 1.26).
-- **Для локальной сборки**: macOS с Xcode (Command Line Tools), Go 1.26+,
+  уже содержит Xcode; workflow сам ставит XcodeGen и ldid (Homebrew) и
+  **Go 1.27.5** (не версию из `go.mod`: патчи `goruntime-*.diff` из
+  `amneziawg-apple` v3.1.6 рассчитаны на Go 1.27.x, а на Go 1.26 Makefile
+  падает на `patch`).
+- **Для локальной сборки**: macOS с Xcode (Command Line Tools), Go 1.27.5,
   `xcodegen`, `ldid`, `make`, `zip`/`unzip`, `git`.
 - **Для установки**: iPhone с iOS 15.0+ и один из вариантов из раздела
   «Установка» (TrollStore или платный Apple Developer Account).
@@ -189,7 +191,7 @@ git push -u origin main
    - checkout репозитория;
    - `scripts/bootstrap-deps.sh` — клонирование `amneziawg-apple` и переключение
      на коммит v3.1.6;
-   - установка Go (версия из `go.mod`), XcodeGen, ldid;
+   - установка Go 1.27.5 (см. примечание о версии в «Требованиях»), XcodeGen, ldid;
    - `scripts/build-wireguard-go.sh` — сборка `libwg-go.a` под `iphoneos/arm64`;
    - `xcodegen generate --spec project.yml`;
    - `xcodebuild archive` без подписи (`CODE_SIGNING_ALLOWED=NO`);
@@ -350,7 +352,9 @@ Apple Developer Account.
 bash scripts/bootstrap-deps.sh
 
 # 2. Инструменты (если ещё не установлены)
-brew install xcodegen ldid go   # Go должен быть >= 1.26 (см. go.mod upstream)
+brew install xcodegen ldid
+# Go 1.27.5 (не 1.26: патчи goruntime-*.diff из amneziawg-apple рассчитаны на 1.27.x) —
+# скачайте с https://go.dev/dl/ или установите через менеджер версий (mise/asdf/goenv).
 
 # 3. Статическая библиотека ядра (может занять 10–20 минут)
 bash scripts/build-wireguard-go.sh
@@ -382,7 +386,7 @@ bash scripts/package-ipa.sh build/PortalWG.xcarchive build/artifacts
 
 | Симптом | Причина и решение |
 | --- | --- |
-| Actions: на шаге `setup-go` ошибка про `go 1.26` | Образ `go.mod` upstream требует Go 1.26+; `actions/setup-go` скачивает нужную версию сам. Если сборка упала на компиляции Go — проверьте, что `actions/setup-go` отработал до `build-wireguard-go.sh`. |
+| Сборка `libwg-go.a`: `patch` падает на `goruntime-*.diff` (`No file to patch… http2/transport.go`) | Установлен Go 1.26.x (его подтягивает `go-version-file` из `go.mod`), а патчи `amneziawg-apple` v3.1.6 рассчитаны на Go 1.27.x: в Go 1.26 HTTP/2-клиент ещё в `h2_bundle.go`. Workflow уже ставит Go 1.27.5; локально установите Go 1.27.5 и перезапустите `build-wireguard-go.sh`. |
 | Ошибка `xcodegen: command not found` | Установите XcodeGen (`brew install xcodegen`) или используйте workflow. |
 | `bootstrap-deps.sh`: не удалось найти коммит | Проверьте доступ к GitHub из сети; можно переопределить `AMNEZIAWG_APPLE_URL` / `AMNEZIAWG_APPLE_REF`. |
 | `package-ipa.sh`: `ldid не найден` | `brew install ldid` (в CI уже выполняется). |
