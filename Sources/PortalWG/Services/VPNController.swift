@@ -183,8 +183,13 @@ final class VPNController {
             completion(.failure(.notConnected))
             return
         }
+        guard let session = manager.connection as? NETunnelProviderSession else {
+            PortalLog.error("VPN", "Активное подключение не является NETunnelProviderSession — сообщение расширению не отправить.")
+            completion(.failure(.messageFailed("VPN-подключение не поддерживает обмен сообщениями с расширением.")))
+            return
+        }
         do {
-            try manager.connection.sendProviderMessage(payload) { response in
+            try session.sendProviderMessage(payload) { response in
                 DispatchQueue.main.async {
                     completion(.success(response))
                 }

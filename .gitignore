@@ -1,0 +1,28 @@
+# Зависимости, клонируемые scripts/bootstrap-deps.sh
+Dependencies/
+
+# Результаты сборки
+build/
+DerivedData/
+out/
+*.xcarchive/
+*.ipa
+*.dSYM/
+*.dSYM.zip
+
+# Сгенерированный Xcode-проект (xcodegen generate)
+*.xcodeproj/
+*.xcworkspace/
+
+# Временные файлы Go-моста
+.tmp/
+
+# Python
+__pycache__/
+*.pyc
+
+# macOS / редакторы
+.DS_Store
+.vscode/
+.idea/
+*.swp

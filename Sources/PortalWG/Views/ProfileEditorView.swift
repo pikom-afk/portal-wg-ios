@@ -409,7 +409,7 @@ struct ProfileEditorView: View {
                 PortalField(title: "HeaderProtectionKey",
                             placeholder: "Base64, 44 символа",
                             text: optionalBinding(\.headerProtectionKey),
-                            hint: "Ключ защиты заголовков (32 байта)."))
+                            hint: "Ключ защиты заголовков (32 байта).")
                 PortalField(title: "ContentPaddingAddition",
                             placeholder: "Число или диапазон, например 0-128",
                             text: optionalBinding(\.contentPaddingAddition),
