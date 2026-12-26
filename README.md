@@ -5,7 +5,7 @@
 (AmneziaWG + Xray): подключение, полный редактор `.conf`, генератор бесплатных
 профилей Cloudflare WARP, импорт/экспорт `.conf` и QR-коды.
 
-Сборка рассчитана на **GitHub Actions** (`macos-latest`): Mac и Apple Developer
+Сборка рассчитана на **GitHub Actions** (`macos-15-intel`, Xcode 16.4 / iOS 18.5 SDK): Mac и Apple Developer
 Account для получения `.ipa` не нужны. В артефакте CI лежат два IPA — один для
 установки через **TrollStore**, второй полностью неподписанный (для ручной
 подписи).
@@ -57,7 +57,7 @@ Account для получения `.ipa` не нужны. В артефакте 
 ## Структура репозитория
 
 ```
-.github/workflows/build-ipa.yml   CI: клонирование зависимостей, Go, XcodeGen, сборка, упаковка IPA
+.github/workflows/build.yml       CI: клонирование зависимостей, Go из go.mod, XcodeGen, сборка, упаковка IPA
 project.yml                       Спецификация XcodeGen (2 таргета + scheme PortalWG)
 scripts/
   bootstrap-deps.sh               Клонирует amneziawg-apple и переключает на закреплённый коммит v3.1.6
@@ -143,12 +143,12 @@ build/                            Не хранится в git; архив, ло
 
 ## Требования
 
-- **Для сборки в GitHub Actions**: только аккаунт GitHub. Раннер `macos-latest`
-  уже содержит Xcode; workflow сам ставит XcodeGen и ldid (Homebrew) и
-  **Go 1.27.5** (не версию из `go.mod`: патчи `goruntime-*.diff` из
-  `amneziawg-apple` v3.1.6 рассчитаны на Go 1.27.x, а на Go 1.26 Makefile
-  падает на `patch`).
-- **Для локальной сборки**: macOS с Xcode (Command Line Tools), Go 1.27.5,
+- **Для сборки в GitHub Actions**: только аккаунт GitHub. Раннер `macos-15-intel`
+  (Xcode 16.4, iOS 18.5 SDK); workflow сам ставит XcodeGen и Go версии из
+  `go.mod` upstream (сейчас Go 1.26). Перед сборкой `libwg-go.a` файлы
+  `goruntime-*.diff` обнуляются (патчи upstream рассчитаны на Go 1.27.x), а
+  `ldid` при необходимости устанавливается скриптом упаковки через Homebrew.
+- **Для локальной сборки**: macOS с Xcode (Command Line Tools), Go 1.26+,
   `xcodegen`, `ldid`, `make`, `zip`/`unzip`, `git`.
 - **Для установки**: iPhone с iOS 15.0+ и один из вариантов из раздела
   «Установка» (TrollStore или платный Apple Developer Account).
@@ -175,7 +175,7 @@ git push -u origin main
 исключены через `.gitignore` и создаются заново в CI.
 
 > Workflow запускается на push в ветки `main` и `master`. Если вы используете
-> другое имя ветки, добавьте его в `.github/workflows/build-ipa.yml`
+> другое имя ветки, добавьте его в `.github/workflows/build.yml`
 > (`on.push.branches`) или запустите сборку вручную (см. шаг 2).
 
 ## Шаг 2. Запуск сборки в GitHub Actions
@@ -191,8 +191,10 @@ git push -u origin main
    - checkout репозитория;
    - `scripts/bootstrap-deps.sh` — клонирование `amneziawg-apple` и переключение
      на коммит v3.1.6;
-   - установка Go 1.27.5 (см. примечание о версии в «Требованиях»), XcodeGen, ldid;
-   - `scripts/build-wireguard-go.sh` — сборка `libwg-go.a` под `iphoneos/arm64`;
+   - установка Go (версия из `go.mod`, сейчас 1.26) и XcodeGen;
+   - `scripts/build-wireguard-go.sh` — сборка `libwg-go.a` под `iphoneos/arm64`
+     (перед этим `goruntime-*.diff` обнуляются, чтобы Makefile не применял
+     патчи, рассчитанные на Go 1.27.x);
    - `xcodegen generate --spec project.yml`;
    - `xcodebuild archive` без подписи (`CODE_SIGNING_ALLOWED=NO`);
    - `scripts/package-ipa.sh` — упаковка двух IPA и проверка содержимого.
@@ -352,11 +354,11 @@ Apple Developer Account.
 bash scripts/bootstrap-deps.sh
 
 # 2. Инструменты (если ещё не установлены)
-brew install xcodegen ldid
-# Go 1.27.5 (не 1.26: патчи goruntime-*.diff из amneziawg-apple рассчитаны на 1.27.x) —
-# скачайте с https://go.dev/dl/ или установите через менеджер версий (mise/asdf/goenv).
+brew install xcodegen ldid go   # Go должен быть >= 1.26 (см. go.mod upstream)
 
-# 3. Статическая библиотека ядра (может занять 10–20 минут)
+# 3. Статическая библиотека ядра (может занять 10–20 минут).
+# На Go 1.27.x применяются патчи goruntime-*.diff, на Go 1.26 они автоматически
+# обнуляются (как в CI), чтобы Makefile не падал на patch.
 bash scripts/build-wireguard-go.sh
 
 # 4. Xcode-проект
@@ -386,10 +388,10 @@ bash scripts/package-ipa.sh build/PortalWG.xcarchive build/artifacts
 
 | Симптом | Причина и решение |
 | --- | --- |
-| Сборка `libwg-go.a`: `patch` падает на `goruntime-*.diff` (`No file to patch… http2/transport.go`) | Установлен Go 1.26.x (его подтягивает `go-version-file` из `go.mod`), а патчи `amneziawg-apple` v3.1.6 рассчитаны на Go 1.27.x: в Go 1.26 HTTP/2-клиент ещё в `h2_bundle.go`. Workflow уже ставит Go 1.27.5; локально установите Go 1.27.5 и перезапустите `build-wireguard-go.sh`. |
+| Сборка `libwg-go.a`: `patch` падает на `goruntime-*.diff` (`No file to patch… http2/transport.go`) | Патчи `amneziawg-apple` v3.1.6 рассчитаны на Go 1.27.x, а не на Go 1.26 из `go.mod`. `build-wireguard-go.sh` сам обнуляет `goruntime-*.diff` на Go вне 1.27.x (так же делает workflow). Если ошибка осталась — удалите кэш `Dependencies/amneziawg-apple/Sources/WireGuardKitGo/.tmp` и перезапустите сборку. |
 | Ошибка `xcodegen: command not found` | Установите XcodeGen (`brew install xcodegen`) или используйте workflow. |
 | `bootstrap-deps.sh`: не удалось найти коммит | Проверьте доступ к GitHub из сети; можно переопределить `AMNEZIAWG_APPLE_URL` / `AMNEZIAWG_APPLE_REF`. |
-| `package-ipa.sh`: `ldid не найден` | `brew install ldid` (в CI уже выполняется). |
+| `package-ipa.sh`: `ldid не найден` | Скрипт сам ставит `ldid` через Homebrew, если его нет в PATH (workflow отдельно ldid не устанавливает). Локально: `brew install ldid`. |
 | Приложение установилось, но VPN не подключается | Скорее всего, у подписи нет entitlements `Network Extension` / `App Groups` (бесплатный Apple ID, неверный профиль). Проверьте подпись: `ldid -e Payload/PortalWG.app/PortalWG` и `ldid -e Payload/PortalWG.app/PlugIns/PortalWGNetworkExtension.appex/PortalWGNetworkExtension`; в обоих должны быть `packet-tunnel-provider` и `group.com.custom.portalwg`. |
 | Ошибка QR «Конфигурация занимает … байт» | Конфиг больше 2200 байт (обычно из-за `I1` у WARP). Сгенерируйте WARP без I1 или поделитесь файлом `.conf`. |
 | WARP: ошибка генерации / HTTP 429 | Временная недоступность или лимит запросов Cloudflare WARP API. Повторите позже. |

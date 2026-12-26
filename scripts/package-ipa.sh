@@ -34,6 +34,14 @@ fail() { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
 [ -f "$EXT_ENTITLEMENTS" ] || fail "Не найден файл entitlements: $EXT_ENTITLEMENTS"
 command -v zip >/dev/null 2>&1 || fail "zip не найден в PATH"
 command -v unzip >/dev/null 2>&1 || fail "unzip не найден в PATH"
+# В workflow ldid не устанавливается отдельным шагом, а на macOS-раннерах его нет,
+# поэтому при отсутствии ставим через Homebrew (если он доступен).
+if ! command -v ldid >/dev/null 2>&1; then
+    if command -v brew >/dev/null 2>&1; then
+        log "ldid не найден — устанавливаю через Homebrew (brew install ldid)..."
+        brew install ldid || true
+    fi
+fi
 command -v ldid >/dev/null 2>&1 || fail "ldid не найден в PATH (установите: brew install ldid)"
 
 SOURCE_APP="$ARCHIVE_PATH/Products/Applications/$APP_NAME.app"
